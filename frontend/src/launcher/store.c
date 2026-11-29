@@ -120,9 +120,9 @@ static int on_progress(void *u, curl_off_t a, curl_off_t b, curl_off_t c, curl_o
     return st.cancel ? 1 : 0;
 }
 
-static CURL *new_curl(const char *name) {
-    char url[800];
-    snprintf(url, sizeof url, "%s/%s", base_url, name);
+/* url intero; https_only per i server esterni ("url" del catalogo): né l'indirizzo né un
+   reindirizzamento possono scendere a HTTP o a un altro protocollo */
+static CURL *new_curl_url(const char *url, bool https_only) {
     CURL *c = curl_easy_init();
     if (!c) return NULL;
     curl_easy_setopt(c, CURLOPT_URL, url);
@@ -133,7 +133,12 @@ static CURL *new_curl(const char *name) {
     curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 20L);
     curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(c, CURLOPT_MAXREDIRS, 5L);
-    curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+    if (https_only) {
+        curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
+        curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    } else {
+        curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+    }
     curl_easy_setopt(c, CURLOPT_USERAGENT, "MosaikStore/1");
     char ca[1100];
     struct stat cs;
@@ -142,6 +147,21 @@ static CURL *new_curl(const char *name) {
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, on_progress);
     return c;
+}
+
+/* un file accanto al catalogo (Release "store" o update-url.txt) */
+static CURL *new_curl(const char *name) {
+    char url[800];
+    snprintf(url, sizeof url, "%s/%s", base_url, name);
+    return new_curl_url(url, false);
+}
+
+/* "url" di un pacchetto: https://host/..., solo caratteri visibili, niente barre rovesciate */
+static bool url_ok(const char *u) {
+    if (strncmp(u, "https://", 8) || !u[8] || u[8] == '/') return false;
+    for (const unsigned char *p = (const unsigned char *)u; *p; p++)
+        if (*p <= ' ' || *p >= 0x7f || *p == '\\') return false;
+    return true;
 }
 
 static bool get_mem(const char *name, mem_t *m) {
@@ -299,6 +319,11 @@ static bool parse_catalog(const char *text, entry_t **out, int *nout) {
         snprintf(x->p.file, sizeof x->p.file, "%s", json_str(v, "file", ""));
         snprintf(x->p.sha, sizeof x->p.sha, "%s", json_str(v, "sha256", ""));
         x->p.size = (long long)json_num(v, "size", 0);
+        {   /* server esterno: il pacchetto resta nel catalogo, ma con un url sbagliato non si installa */
+            jval *uv = json_get(v, "url");
+            if (uv && uv->t == J_STR && url_ok(uv->s) && strlen(uv->s) < sizeof x->p.url) snprintf(x->p.url, sizeof x->p.url, "%s", uv->s);
+            else if (uv) x->p.bad_url = true;
+        }
         /* cartelle: arcade, console, apps, linux; i cataloghi di prima avevano nintendo, sega, sony e other */
         const char *cg = json_str(v, "category", "console");
         snprintf(x->p.category, sizeof x->p.category, "%s",
@@ -1174,6 +1199,7 @@ static int install_job(void) {
     if (!have) return SE_CATALOG;
     if (e.p.needs_system) return SE_SYSTEM;   /* il pacchetto chiede un sistema più nuovo di questo */
     if (e.p.other_model) return SE_MODEL;     /* dell'altro modello: si può solo togliere (STO-02) */
+    if (e.p.bad_url) { ui_log("store: %s: indirizzo del server esterno non HTTPS, non installato", e.p.file); return SE_CATALOG; }
     snprintf(st.working, sizeof st.working, "%s", e.p.name);
     /* spazio: lo zip più i file installati, con un margine */
     struct statvfs vs;
@@ -1192,7 +1218,9 @@ static int install_job(void) {
     if (!ready) {
         long long have_b = stat(part, &sb) == 0 && sb.st_size < e.p.size ? sb.st_size : 0;
         FILE *f = fopen(part, have_b ? "ab" : "wb");
-        CURL *c = f ? new_curl(e.p.file) : NULL;
+        /* dal server esterno del catalogo, o accanto al catalogo; le verifiche sotto sono le stesse */
+        if (f && e.p.url[0]) ui_log("store: %s dal server esterno %s", e.p.file, e.p.url);
+        CURL *c = f ? (e.p.url[0] ? new_curl_url(e.p.url, true) : new_curl(e.p.file)) : NULL;
         if (!c) { if (f) fclose(f); return f ? SE_NETWORK : SE_WRITE; }
         curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, to_file);
         curl_easy_setopt(c, CURLOPT_WRITEDATA, f);

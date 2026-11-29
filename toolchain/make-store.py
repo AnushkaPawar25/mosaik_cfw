@@ -92,6 +92,13 @@ ALLOWED = ("Cores/", "Emulators/", "Dats/", "Apps/", "Themes/", "Filters/", "Bez
 # alla 0.9.57 leggono solo "packages" e un percorso che non conoscono renderebbe falso tutto il
 # catalogo; "packages2" lo leggono dalla 0.9.58
 NEW_PATHS = ("Linux/",)
+# pacchetti su un server esterno: "url" in store-stato.json ({"<id>": "https://host/cartella/"}, con
+# la barra in fondo si aggiunge il nome dello zip; senza, è l'indirizzo dello zip). Il catalogo porta
+# l'url con misura e SHA-256 dello zip fatto qui: lo zip va caricato a quell'indirizzo. I sistemi
+# che non leggono "url" lo cercherebbero nella Release: per loro il pacchetto chiede URL_MIN_SYSTEM
+# («Aggiorna prima il sistema») e sta in "packages2"
+URL_MIN_SYSTEM = "0.9.117"
+URL_RE = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[\x21-\x7e]*")
 
 
 def theme_info(root):
@@ -190,6 +197,7 @@ if os.path.exists(_extra) and not os.environ.get("STORE_STATO"):
     stato.setdefault("experimental", []).extend(_x.get("experimental", []))
     stato.setdefault("min_system", {}).update(_x.get("min_system", {}))
     stato.setdefault("models", {}).update(_x.get("models", {}))
+    stato.setdefault("url", {}).update(_x.get("url", {}))
 # "built": quando è stato fatto il catalogo. La console rifiuta un catalogo firmato più vecchio di
 # quello che ha già (un mirror o un indirizzo di prova rimasto: audit 0.9.72, AGG-11)
 catalog = {"format": 1, "built": args.built if args.built is not None else int(time.time()), "packages": [], "packages2": []}
@@ -341,6 +349,14 @@ for pid in sorted(os.listdir(args.src)):
             sys.exit(f"{pid}: {rel} senza \"min_system\" valido (il sistema di cui ha bisogno, come \"0.9.58\")")
         mins.append(m)
     min_sys = max(mins, key=vkey) if mins else stato.get("min_system", {}).get(pid, "")
+    ext = stato.get("url", {}).get(pid)
+    if ext is not None:   # server esterno: solo HTTPS, la console controlla lo stesso
+        if not isinstance(ext, str) or not URL_RE.fullmatch(ext) or "\\" in ext:
+            sys.exit(f"{pid}: \"url\" di store-stato.json non è un indirizzo https://host/...: {ext!r}")
+        entry["url"] = ext + os.path.basename(zpath) if ext.endswith("/") else ext
+        if len(entry["url"]) >= 400:   # store_pkg_t.url
+            sys.exit(f"{pid}: \"url\" troppo lungo (al massimo 399 caratteri)")
+        min_sys = max([min_sys, URL_MIN_SYSTEM], key=vkey) if min_sys else URL_MIN_SYSTEM
     if min_sys:
         entry["min_system"] = min_sys
     if texts:   # nomi e descrizioni delle app nelle lingue della console
@@ -381,8 +397,10 @@ for pid in sorted(os.listdir(args.src)):
     # un pacchetto per un modello solo che chiede un sistema recente (Flycast): i sistemi fino alla
     # 0.9.57 non lo vedono, quelli fino alla 0.9.66 (che non conoscono "models") chiedono di aggiornare
     later = bool(entry.get("models")) and bool(min_sys)
-    catalog["packages2" if new or later else "packages"].append(entry)
+    catalog["packages2" if new or later or "url" in entry else "packages"].append(entry)
     print(f"  {pid:16} {label:10} {os.path.getsize(zpath) / 1e6:6.1f} MB  {', '.join(systems)}")
+    if "url" in entry:
+        print(f"  {'':16} da caricare su {entry['url']}")
 
 # Due pacchetti non devono scrivere lo stesso file: togliendone uno sparirebbe anche dall'altro
 # (audit 0.9.38). Confronto senza maiuscole, come sul FAT della scheda

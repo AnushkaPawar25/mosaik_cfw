@@ -501,6 +501,66 @@ check "file del gioco nella cartella Linux" "wad1 wad2" "$(cat sd/Linux/Freedoom
 mkdir -p sd/Saves/doom/crispy-doom; echo partita > sd/Saves/doom/crispy-doom/savegame.dsg
 echo mia > sd/Linux/Freedoom/note.txt
 check "gioco Linux tolto: partite e file dell'utente restano" "4 0 0 no partita mia" "$(./t $R delete freedoom 2>/dev/null) $([ -e sd/Linux/Freedoom2 ] && echo si || echo no) $(cat sd/Saves/doom/crispy-doom/savegame.dsg) $(cat sd/Linux/Freedoom/note.txt)"
+# pacchetto su un server esterno (dopo la 0.9.116): "url" nel catalogo firmato, da "url" di
+# store-stato.json. Il server esterno (HTTPS, certificato di prova in System/cacert.pem) ha lo zip,
+# la Release no: misura, SHA-256 e firma restano quelle del nostro catalogo
+echo "--- pacchetto da un server esterno (url)"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=127.0.0.1 \
+    -addext subjectAltName=IP:127.0.0.1 -keyout est-key.pem -out est-cert.pem >/dev/null 2>&1
+cat > est.py <<'P'
+import functools, http.server, ssl, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):   # /giu/<file>: reindirizzamento a HTTP, che lo Store non deve seguire
+        if self.path.startswith("/giu/"):
+            self.send_response(302); self.send_header("Location", "http://127.0.0.1:8099/" + self.path[5:]); self.end_headers(); return
+        super().do_GET()
+s = http.server.HTTPServer(("127.0.0.1", 8443), functools.partial(H, directory=sys.argv[1]))
+c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(sys.argv[2], sys.argv[3])
+s.socket = c.wrap_socket(s.socket, server_side=True); s.serve_forever()
+P
+rm -rf est; mkdir -p est/giochi
+python3 est.py $W/est est-cert.pem est-key.pem >/dev/null 2>&1 & SRV4=$!; sleep 1
+cp est-cert.pem sd/System/cacert.pem
+printf '{"url": {"freedoom": "https://127.0.0.1:8443/giochi/"}}' > stato-url.json
+STORE_STATO=$W/stato-url.json LINUXG=1 CORNICI=1 mk 4
+FZ=$(basename www/store-freedoom-*.zip)
+check "make-store: url con il nome dello zip, sistema minimo che lo legge, in packages2" "https://127.0.0.1:8443/giochi/$FZ 0.9.117 packages2" \
+    "$(python3 -c "import json;d=json.load(open('www/store.json'));p=[(k,p) for k in ('packages','packages2') for p in d[k] if p['id']=='freedoom'][0];print(p[1].get('url'),p[1].get('min_system'),p[0])")"
+check "sistema senza url (0.9.116): «aggiorna prima il sistema», non un errore di rete" "0||0.9.117|1" "$(./t $R stato freedoom 0.9.116 2>/dev/null)"
+mv www/$FZ est/giochi/   # solo il server esterno lo ha
+check "pacchetto dal server esterno installato" "4 0 1 wad1" "$(./t $R install freedoom 2>/dev/null) $(cat sd/Linux/Freedoom/freedoom1.wad 2>/dev/null)"
+check "e tolto" "4 0 0" "$(./t $R delete freedoom 2>/dev/null)"
+cp est/giochi/$FZ est-orig.zip
+python3 -c "import sys;p=sys.argv[1];b=bytearray(open(p,'rb').read());b[len(b)//2]^=1;open(p,'wb').write(bytes(b))" est/giochi/$FZ   # stessa misura, un bit diverso
+check "file cambiato sul server esterno: rifiutato (SHA-256), niente installato" "5 5 0 no" "$(./t $R install freedoom 2>/dev/null) $([ -e sd/Linux/Freedoom/freedoom1.wad ] && echo si || echo no)"
+cp est-orig.zip est/giochi/$FZ
+# url non HTTPS: make-store si ferma; un catalogo firmato che lo porta (fatto a mano) non scarica
+printf '{"url": {"freedoom": "http://127.0.0.1:8099/"}}' > stato-http.json
+check "make-store: url http rifiutato" "rifiutato" "$(STORE_STATO=$W/stato-http.json python3 /trimui/toolchain/make-store.py --src pkgsrc --out www2 --key key.pem --labels labels.txt >/dev/null 2>&1 && echo fatto || echo rifiutato)"
+url_cat() {   # url_cat URL: il catalogo di www con quell'url per freedoom, firmato, e lo zip anche in www
+    cp est-orig.zip www/$FZ
+    python3 - "$1" <<'P'
+import json, os, subprocess, sys
+p = "/tmp/store/www/store.json"; c = json.load(open(p))
+for pk in c["packages2"]:
+    if pk["id"] == "freedoom": pk["url"] = sys.argv[1]
+open(p, "w").write(json.dumps(c))
+open("/tmp/store/www/store.sig", "wb").write(subprocess.run(["openssl", "dgst", "-sha256", "-sign", "/tmp/store/key.pem", p], capture_output=True).stdout)
+if os.path.exists("/tmp/store/www/store.cat"): os.remove("/tmp/store/www/store.cat")   # qui vale la coppia catalogo + firma
+P
+}
+url_cat "http://127.0.0.1:8099/$FZ"
+check "url http nel catalogo firmato: rifiutato, niente scaricato" "5 3 0 no" "$(./t $R install freedoom 2>/dev/null) $([ -e sd/Linux/Freedoom/freedoom1.wad ] && echo si || echo no)"
+url_cat "https://127.0.0.1:8443/giu/$FZ"
+check "server esterno che rimanda a HTTP: rifiutato" "5 1 0 no" "$(./t $R install freedoom 2>/dev/null) $([ -e sd/Linux/Freedoom/freedoom1.wad ] && echo si || echo no)"
+# catalogo senza url, come quelli di prima: lo zip arriva dalla Release (base_url), anche con un
+# server esterno acceso (prova di non regressione: passa anche senza la modifica)
+LINUXG=1 CORNICI=1 mk 4
+check "catalogo senza url: nessun url e dalla Release come prima" "None 4 0 1" "$(python3 -c "import json;d=json.load(open('www/store.json'));print([p for p in d['packages2'] if p['id']=='freedoom'][0].get('url'))") $(rm -f est/giochi/*; ./t $R install freedoom 2>/dev/null)"
+check "e tolto" "4 0 0" "$(./t $R delete freedoom 2>/dev/null)"
+kill $SRV4; wait $SRV4 2>/dev/null || true
+rm -f sd/System/cacert.pem
+STORE_STATO=$W/stato.json LINUXG=1 CORNICI=1 mk 4
 # lo stesso catalogo letto dallo Store della 0.9.57: deve vedere tutto il resto come prima
 if apk add -q git >/dev/null 2>&1 && git -c safe.directory='*' -C /trimui show v0.9.57:frontend/src/launcher/store.c > src/store-0957.c 2>/dev/null \
    && mkdir -p old0957 && git -c safe.directory='*' -C /trimui show v0.9.57:frontend/src/launcher/store.h > old0957/store.h 2>/dev/null; then
