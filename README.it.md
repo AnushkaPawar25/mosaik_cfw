@@ -55,15 +55,16 @@
 - **Aggiornamenti firmati** via Wi-Fi, tutto o niente: se uno si interrompe o la versione nuova non parte, la console torna a tutti i file di prima.
 - **Impostazioni per una console intera o per un gioco** (Piattaforme, Y; **Cambia per** nel menu di gioco), profilo CPU per ogni gioco e avviso nella home quando c'è un aggiornamento.
 - **Diagnosi dei giochi**: quando un gioco non parte, ti dice cosa manca e dove copiarlo.
+- **La scheda si toglie a console accesa** (dalla 0.9.114): il sistema gira in memoria, una finestra conta fino allo spegnimento o alla sospensione (Impostazioni → Sistema → Scheda tolta), e rimettendo la stessa scheda si riprende da dove eri, anche in un gioco.
 - **Una guida per ogni emulatore** (dalla 0.9.105): **Select** in Piattaforme mostra la tua console, Smart Pro o Brick Pro, con cosa fa ogni tasto, e la cartella dei giochi; il primo gioco di un emulatore con un menu suo (PSP, Nintendo 64, Dreamcast) la mostra da solo. Ce l'hanno anche il Lettore musicale (dalla 1.12) e Video (dalla 1.7).
 - **Tre slot di salvataggio per gioco** con anteprima e data, più un salvataggio automatico con copia precedente.
 
 ## Cosa funziona
 
-Ogni versione viene provata a mano su console vere prima di uscire. Ecco lo stato attuale (0.9.110). Nello Store i pacchetti non ancora provati hanno la fiaschetta **Sperimentale**.
+Ogni versione viene provata a mano su console vere prima di uscire. Ecco lo stato attuale (0.9.116). Nello Store i pacchetti non ancora provati hanno la fiaschetta **Sperimentale**.
 
 **Provato su tutte e due le console (Smart Pro e Brick Pro)**
-- **Sistema**: avvio dalla scheda in circa 5 secondi, sospensione e ripresa, aggiornamenti firmati via Wi-Fi (tutto o niente, con il ritorno indietro), trasferimento file via Wi-Fi, backup e ripristino, Store, temi, cornici, filtri, impostazioni per una console o per un solo gioco, sei lingue.
+- **Sistema**: avvio dalla scheda in circa 5 secondi, sospensione e ripresa, aggiornamenti firmati via Wi-Fi (tutto o niente, con il ritorno indietro), trasferimento file via Wi-Fi, backup e ripristino, Store, temi, cornici, filtri, impostazioni per una console o per un solo gioco, sei lingue, scheda tolta a console accesa (menu, giochi arcade, giochi Linux, sospensione, Wi-Fi e Bluetooth).
 - **Arcade**: FinalBurn Neo e MAME 2003-Plus.
 - **Console**: Super Nintendo, Mega Drive e Nintendo 64 (con i salvataggi di stato).
 - **Cuffie e casse Bluetooth** (dalla 0.9.88): abbinamento, suono e volume nelle cuffie, ricollegamento all'accensione e dopo la sospensione.
@@ -86,6 +87,7 @@ Ogni versione viene provata a mano su console vere prima di uscire. Ecco lo stat
 - Brick Pro: l'altoparlante fruscia quando non suona niente ([#4](https://github.com/diapolon/mosaik_cfw/issues/4)).
 - Smart Pro: la levetta sinistra può fermarsi al centro dopo un movimento veloce ([#9](https://github.com/diapolon/mosaik_cfw/issues/9)).
 - Bluetooth: il suono arriva con 150-250 ms di ritardo; giochi Linux, emulatori a parte (Nintendo 64, Dreamcast, PSP), Lettore musicale e Video passano alle cuffie solo quando si riaprono.
+- Scheda tolta: va tolta a console accesa, non in sospensione; per copiare file spegni prima la console o usa Trasferisci file. La riapertura di un gioco su disco al ritorno della scheda è provata solo sul computer.
 - Bluetooth: il kernel del firmware TrimUI ha i difetti Bluetooth del 2020, che Mosaik non può correggere; spegni il Bluetooth quando non ti serve ([dettagli](https://github.com/diapolon/mosaik_cfw/wiki/Cuffie-Bluetooth#sicurezza)).
 
 Hai provato qualcosa di sperimentale? Scrivi se funziona in una [issue](https://github.com/diapolon/mosaik_cfw/issues): con la tua prova può perdere la fiaschetta.

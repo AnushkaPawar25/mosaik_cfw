@@ -56,14 +56,15 @@
 - **Settings for a whole console or for one game** (Platforms, Y; **Change for** in the game menu), CPU profile for each game, and a notice on the home screen when an update is available.
 - **Game diagnosis**: when a game can't start, it tells you what's missing and where to copy it.
 - **A guide for every emulator** (from 0.9.105): **Select** in Platforms shows your console, Smart Pro or Brick Pro, with what each button does, and the folder for the games; the first game of an emulator with its own menu (PSP, Nintendo 64, Dreamcast) shows it by itself. The Music player (from 1.12) and Video (from 1.7) have one too.
+- **Take the card out with the console on** (from 0.9.114): the system runs from memory, a window counts down to turning off or sleeping (Settings → System → Card removed), and putting the same card back carries on where you were, also in a game.
 - **Three save slots per game** with preview and date, plus an automatic save with a previous copy.
 
 ## What works
 
-Every build is tried by hand on real consoles before it is released. This is where things stand (0.9.110). In the Store, packages not tried yet carry the **Experimental** flask.
+Every build is tried by hand on real consoles before it is released. This is where things stand (0.9.116). In the Store, packages not tried yet carry the **Experimental** flask.
 
 **Tried on both consoles (Smart Pro and Brick Pro)**
-- **System**: start from the card in about 5 seconds, sleep and resume, signed Wi-Fi updates (all or nothing, with the way back), file transfer over Wi-Fi, backup and restore, Store, themes, bezels, filters, settings for a console or a single game, six languages.
+- **System**: start from the card in about 5 seconds, sleep and resume, signed Wi-Fi updates (all or nothing, with the way back), file transfer over Wi-Fi, backup and restore, Store, themes, bezels, filters, settings for a console or a single game, six languages, taking the card out with the console on (menu, arcade games, Linux games, sleep, Wi-Fi and Bluetooth).
 - **Arcade**: FinalBurn Neo and MAME 2003-Plus.
 - **Consoles**: Super Nintendo, Mega Drive and Nintendo 64 (with save states).
 - **Bluetooth headphones and speakers** (from 0.9.88): pairing, sound and volume in the headphones, reconnection at power-on and after sleep.
@@ -86,6 +87,7 @@ Every build is tried by hand on real consoles before it is released. This is whe
 - Brick Pro: the speaker hisses when nothing is playing ([#4](https://github.com/diapolon/mosaik_cfw/issues/4)).
 - Smart Pro: the left stick can stop at the centre after a fast flick ([#9](https://github.com/diapolon/mosaik_cfw/issues/9)).
 - Bluetooth: the sound arrives 150-250 ms late; Linux games, standalone emulators (Nintendo 64, Dreamcast, PSP), Music player and Video move to the headphones only when they are started again.
+- Card removed: take the card out with the console on, not while it sleeps; to copy files, turn the console off first or use Transfer files. A disc game reopening after the card comes back has been tried on the computer only.
 - Bluetooth: the kernel of the TrimUI firmware has the Bluetooth flaws of 2020, which Mosaik cannot fix; turn Bluetooth off when you don't use it ([details](https://github.com/diapolon/mosaik_cfw/wiki/Bluetooth#security)).
 
 Tried something marked experimental? Say whether it works in an [issue](https://github.com/diapolon/mosaik_cfw/issues): with your report it can lose the flask.
