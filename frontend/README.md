@@ -402,6 +402,29 @@ Senza `/run/cpu-gioco` il menu e la barra del volume di Mosaik, quando si aprono
 ogni gioco. Sulla Brick Pro l'interruttore FN (prestazioni massime) vale sempre di più. Dal
 sistema 0.9.104.
 
+### Pacchetti su un server esterno
+
+Un pacchetto dello Store (per ora pensato per i giochi Linux) può scaricarsi da un server
+esterno invece che dalla Release `store`. Si scrive in `frontend/package/store-stato.json`:
+
+```json
+"url": { "freedoom": "https://example.org/mosaik/" }
+```
+
+Con la barra in fondo `make-store.py` aggiunge il nome dello zip
+(`https://example.org/mosaik/store-freedoom-<versione>.zip`), senza la barra l'indirizzo è
+quello dello zip. Il catalogo firmato porta il campo `url` del pacchetto con la misura e lo
+SHA-256 dello zip fatto da `make-store.py`: quello zip, identico, va caricato all'indirizzo
+detto (`make-store.py` lo ricorda a ogni pacchetto con `url`).
+
+Sulla console lo Store scarica da `url` solo in HTTPS, anche nei reindirizzamenti, e controlla
+misura e SHA-256 come per la Release: un file cambiato sul server si rifiuta («Pacchetto
+rovinato»), un `url` non HTTPS nel catalogo non si scarica («Catalogo non valido»). L'indirizzo lo
+sceglie solo il catalogo firmato con la nostra chiave: togliere `url` (o il pacchetto) e
+ripubblicare il catalogo basta a non usare più quel server. Un pacchetto con `url` chiede il
+sistema 0.9.117 (i sistemi prima lo cercherebbero nella Release) e va in `packages2`. Senza
+`url` tutto resta come prima. Prove: `m2/test-store.sh`, con un secondo server HTTPS locale.
+
 ## Immagini dei giochi
 
 ```bash

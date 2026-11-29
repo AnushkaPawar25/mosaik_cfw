@@ -1,5 +1,5 @@
 {
-  "_": "Stato dei pacchetti nel catalogo dello Store (toolchain/make-store.py), uguale per i canali Stabile e Sviluppo. experimental: si installa ma non è ancora provato sulle console. tested: modelli su cui l'ha provato chi usa la console (smartpro, brickpro). models: modelli su cui il pacchetto funziona; sugli altri lo Store (dalla 0.9.67) non lo mostra. min_system: versione del sistema da cui funziona (app e giochi Linux la dichiarano nel loro app.json e game.json).",
+  "_": "Stato dei pacchetti nel catalogo dello Store (toolchain/make-store.py), uguale per i canali Stabile e Sviluppo. experimental: si installa ma non è ancora provato sulle console. tested: modelli su cui l'ha provato chi usa la console (smartpro, brickpro). models: modelli su cui il pacchetto funziona; sugli altri lo Store (dalla 0.9.67) non lo mostra. min_system: versione del sistema da cui funziona (app e giochi Linux la dichiarano nel loro app.json e game.json). url: server esterno HTTPS da cui la console scarica lo zip invece che dalla Release (con la barra in fondo si aggiunge il nome dello zip; vedi frontend/README.md).",
   "experimental": [
     "music",
     "fuse",

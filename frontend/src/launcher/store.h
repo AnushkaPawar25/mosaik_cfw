@@ -13,7 +13,11 @@
    Un emulatore arrivato prima dello Store (con il sistema) risulta installato senza versione:
    "Aggiorna" lo porta alla versione del catalogo. Un pacchetto store-<id>-<versione>.zip copiato
    sulla scheda si installa senza rete (store_offline_*), solo se un catalogo firmato lo elenca con
-   la stessa impronta: un pacchetto sconosciuto si rifiuta (un'app gira come root). */
+   la stessa impronta: un pacchetto sconosciuto si rifiuta (un'app gira come root).
+
+   Un pacchetto può stare su un server esterno ("url" nel catalogo): solo HTTPS, anche nei
+   reindirizzamenti, e il file deve avere la misura e lo SHA-256 scritti nel catalogo firmato da
+   noi. L'indirizzo lo decide il catalogo, cioè chi ha la chiave: mai l'utente o il server. */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -47,6 +51,11 @@ typedef struct {
     char img[4][72], img_sha[4][65];
     char guide[1024];            /* guida dell'emulatore nella lingua della console, righe separate da \n (dalla 0.9.105) */
     char guide_pad[768];         /* tasti del disegno, "etichetta\ttasti" per riga (dalla 0.9.106) */
+    /* "url" del catalogo (dopo la 0.9.116): lo zip si scarica da quell'indirizzo HTTPS di un server
+       esterno invece che dalla Release; misura e SHA-256 restano quelle del catalogo firmato.
+       "" = dalla Release. bad_url: c'era ma non è HTTPS (o è troppo lungo): non si installa */
+    char url[400];
+    bool bad_url;
 } store_pkg_t;
 
 typedef struct {
