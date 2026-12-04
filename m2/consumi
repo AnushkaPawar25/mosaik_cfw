@@ -8,6 +8,9 @@
 # svegliare la scheda a ogni misura. SIGUSR1: una misura subito e scrittura (arcade-suspend la
 # chiede prima di dormire e al risveglio: il salto nell'ora e la batteria dicono quanto consuma
 # lo standby). SIGTERM: scrive e chiude (finish di system-init).
+# Batteria quasi scarica (BASSA%, 15, senza caricatore): una misura ogni EVERY_BASSA secondi (10),
+# scritta subito sulla scheda. Un taglio della corrente lascia così gli ultimi secondi, che dicono a
+# che tensione si spegne ogni modello (spegnimento pulito per tensione, TODO.md).
 # Analisi sul Mac: python3 toolchain/consumi.py Arcade/Logs/consumi.tsv
 ROOT=${ROOT:-/mnt/SDCARD/Arcade}
 OUT=${CONSUMI_OUT:-$ROOT/Logs/consumi.tsv}
@@ -15,6 +18,8 @@ BUF=${CONSUMI_BUF:-/run/consumi.buf}
 PIDF=${CONSUMI_PID:-/run/consumi.pid}
 EVERY=${CONSUMI_EVERY:-30}
 FLUSH=${CONSUMI_FLUSH:-10}
+BASSA=${CONSUMI_BASSA:-15}
+EVERY_BASSA=${CONSUMI_EVERY_BASSA:-10}
 SYSD=${CONSUMI_SYS:-/sys}          # le prove sul Mac/Docker usano un /sys finto
 PS=$SYSD/class/power_supply
 echo $$ > "$PIDF"
@@ -85,9 +90,20 @@ n=0
 trap 'sample; flush' USR1
 trap 'sample; flush; rm -f "$PIDF"; exit 0' TERM INT
 cpu > /dev/null   # primo valore di riferimento per l'uso del processore
+# batteria quasi scarica e senza caricatore
+low() {
+    c=$(val $PS/axp2202-battery/capacity)
+    [ -n "$c" ] && [ "$c" -le "$BASSA" ] && [ "$(val $PS/axp2202-usb/online)" != 1 ]
+}
 while :; do
     sample
-    [ $n -ge "$FLUSH" ] && flush
+    if low; then
+        flush; sync
+        wait_s=$EVERY_BASSA
+    else
+        [ $n -ge "$FLUSH" ] && flush
+        wait_s=$EVERY
+    fi
     # sleep in sottofondo: un segnale interrompe l'attesa e fa la sua misura subito
-    sleep "$EVERY" & wait $!
+    sleep "$wait_s" & wait $!
 done

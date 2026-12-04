@@ -45,6 +45,20 @@ sleep 2.5; kill -TERM $C; wait $C 2>/dev/null || true
 check "file grande messo da parte" "si" "$([ -f consumi.tsv.1 ] && echo si || echo no)"
 check "file nuovo con intestazione" "ora" "$(head -1 consumi.tsv | cut -f1)"
 
+# batteria quasi scarica: ogni riga va subito sulla scheda e le misure si infittiscono, così un taglio
+# della corrente lascia scritti gli ultimi secondi (soglia per lo spegnimento pulito, TODO)
+rm -f consumi.tsv consumi.tsv.1; echo 12 > $B/capacity; echo 3480000 > $B/voltage_now
+CONSUMI_EVERY=5 CONSUMI_FLUSH=100 CONSUMI_EVERY_BASSA=1 sh /trimui/m2/consumi & C=$!
+sleep 2.6
+check "batteria bassa: righe già sulla scheda, una al secondo" "si" "$([ "$(grep -c 3480 consumi.tsv 2>/dev/null)" -ge 2 ] && echo si || echo no)"
+kill -9 $C 2>/dev/null; wait $C 2>/dev/null || true   # come un taglio della corrente: niente chiusura
+echo 1 > sys/class/power_supply/axp2202-usb/online; rm -f consumi.tsv
+CONSUMI_EVERY=5 CONSUMI_FLUSH=100 CONSUMI_EVERY_BASSA=1 sh /trimui/m2/consumi & C=$!
+sleep 2.6
+check "batteria bassa ma col caricatore: come sempre" "no" "$([ -s consumi.tsv ] && echo si || echo no)"
+kill -9 $C 2>/dev/null; wait $C 2>/dev/null || true
+echo 0 > sys/class/power_supply/axp2202-usb/online; echo 77 > $B/capacity; echo 3912000 > $B/voltage_now
+
 # analisi: una sessione finta con menu, gioco e una notte di standby
 python3 - <<'P'
 rows = ["ora\tsecondi\tstato\tgioco\tmem_disp_kB\tmem_libera_kB\tlauncher_kB\trunner_kB\tprocesso_piu_grande\tcpu_%\tcarico\tmhz\ttemp_C\tbatteria_%\tmV\tmA\tcarica\tusb\twifi\trx_kB\ttx_kB"]
