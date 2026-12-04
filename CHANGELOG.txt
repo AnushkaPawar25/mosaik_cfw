@@ -3,6 +3,12 @@
 # Una versione per blocco: la riga con il numero, poi una riga per novità che comincia con la
 # lingua (it, en, es, fr, de, pt). Le lingue che mancano mostrano l'inglese. Frasi brevi.
 
+0.9.117
+it Registro diagnostico «Prestazioni»: con la batteria quasi scarica una misura ogni 10 secondi, per decidere quando spegnere prima che si scarichi del tutto
+en "Performance" diagnostic log: with the battery almost empty, one reading every 10 seconds, to decide when to turn off before it runs out
+it Store: un pacchetto può arrivare da un server esterno autorizzato, controllato come quelli dello Store
+en Store: a package can come from an authorized external server, checked like the Store's own
+
 0.9.116
 it La scheda si può togliere a console accesa: il sistema gira in memoria e una finestra conta fino allo spegnimento o alla sospensione (Impostazioni → Sistema → Scheda tolta)
 en The card can be removed with the console on: the system runs from memory and a window counts down to turning off or sleeping (Settings → System → Card removed)
