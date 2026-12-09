@@ -6,6 +6,7 @@
 #include "../common/durable.h"
 #include "savesplit.h"
 #include "games.h"
+#include "saver_geom.h"
 #include "scraper.h"
 #include "romcheck.h"
 #include "music.h"
@@ -10502,13 +10503,13 @@ static void saver_draw(void) {
         snprintf(p, sizeof p, "%s/Media/snap/%s.png", UI.root, games[gi].name);
         SDL_Texture *img = ui_image(p);
         if (!img) continue;
-        /* zoom lento che si sposta in diagonale (effetto "Ken Burns") */
+        /* zoom lento che si sposta in diagonale (effetto "Ken Burns"), in virgola mobile: saver_geom.h */
         double k = (layer == 0 ? slide + t : t) / (slide + fadet);
-        float z = 1.0f + 0.10f * (float)k;
-        int w = (int)(UI.w * z), h = (int)(UI.h * z);
-        int x = -(int)((w - UI.w) * (gi % 2 ? k : 1 - k)), y = -(int)((h - UI.h) * 0.5);
+        int iw, ih;
+        SDL_QueryTexture(img, NULL, NULL, &iw, &ih);
+        saver_geom_t sg = saver_geom(iw, ih, UI.w, UI.h, k, gi % 2);
         SDL_SetTextureAlphaMod(img, (Uint8)(255 * a));
-        ui_image_fill(img, x, y, w, h, 0);
+        SDL_RenderCopyF(UI.ren, img, &sg.src, &(SDL_FRect){ sg.x, sg.y, sg.w, sg.h });
         SDL_SetTextureAlphaMod(img, 255);
     }
     if (saver_cur >= 0) {

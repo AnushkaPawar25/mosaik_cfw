@@ -558,5 +558,47 @@ check "scheda rimessa: fbmsg se ne va" '! kill -0 $fp 2> /dev/null'
 kill $fp 2> /dev/null
 unset ARCADE_SD_RUN; rm -f $R/System/settings.json
 
+# salvaschermo con le immagini: lo zoom non deve tremare (Air X, 9 dicembre). A 60 fotogrammi al
+# secondo la parte d'immagine mostrata deve stringersi sempre (mai allargarsi) e spostarsi di poco;
+# con larghezza, altezza e ritaglio arrotondati ognuno per sé saltava avanti e indietro di un pixel
+# dell'immagine, cioè di 4-6 pixel dello schermo. prova /trimui/frontend/src/launcher/saver_geom.h
+cat > /tmp/saver.c <<'X'
+#include <stdio.h>
+#include <math.h>
+#include "saver_geom.h"
+int main(void) {
+    static const int scr[][2] = { { 1920, 1080 }, { 1280, 720 }, { 1024, 768 } };
+    static const int img[][2] = { { 320, 224 }, { 256, 224 }, { 640, 480 }, { 384, 224 }, { 224, 288 } };
+    int bad = 0;
+    for (int s = 0; s < 3; s++)
+        for (int i = 0; i < 5; i++)
+            for (int right = 0; right < 2; right++) {
+                double pt = 0, pl = 0, ph = 0, pw = 0, worst = 0;
+                int back = 0;
+                for (int f = 0; f <= 8 * 60; f++) {
+                    saver_geom_t g = saver_geom(img[i][0], img[i][1], scr[s][0], scr[s][1], f / 480.0, right);
+                    /* la parte dell'immagine che cade nello schermo, in pixel dell'immagine */
+                    double vw = scr[s][0] / g.w * g.src.w, vh = scr[s][1] / g.h * g.src.h;
+                    double vl = g.src.x - g.x / g.w * g.src.w, vt = g.src.y - g.y / g.h * g.src.h;
+                    if (f) {
+                        if (vw > pw + 1e-6 || vh > ph + 1e-6) back++;
+                        double d = fmax(fabs(vl - pl), fabs(vt - pt));
+                        if (d > worst) worst = d;
+                    }
+                    pl = vl; pt = vt; pw = vw; ph = vh;
+                }
+                if (back || worst > 0.25) {
+                    bad++;
+                    printf("%dx%d, immagine %dx%d, verso %d: si allarga %d volte, salto massimo %.2f pixel\n",
+                           scr[s][0], scr[s][1], img[i][0], img[i][1], right, back, worst);
+                }
+            }
+    return bad != 0;
+}
+X
+cc -I/trimui/frontend/src/launcher $(pkg-config --cflags sdl2) -o /tmp/saver /tmp/saver.c -lm && /tmp/saver > /tmp/saver.out
+check "salvaschermo: zoom senza tremolio ($(wc -l < /tmp/saver.out) casi che tremano)" '[ ! -s /tmp/saver.out ]'
+head -3 /tmp/saver.out
+
 echo
 [ $errors = 0 ] && echo "tutte le prove passate" || { echo "$errors prove fallite"; exit 1; }
