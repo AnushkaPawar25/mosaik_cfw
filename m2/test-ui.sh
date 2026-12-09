@@ -237,6 +237,32 @@ linux_game_std 30
 check "spegnimento automatico: ARCADE_AUTOSLEEP_MIN=30" 'grep -qx "export ARCADE_AUTOSLEEP_MIN=30" $R/System/next.env'
 rm -rf $R/Linux $R/System/avvio-gioco.txt $R/System/next.txt $R/System/next.env
 
+# 10 dicembre: «Ultima partita» nella home con una copertina trasparente (le icone dei giochi Android,
+# ma anche un cover.png dei giochi Linux): l'immagine sta su una cornice bianca, e il bianco si vedeva
+# da sotto. Sotto l'immagine ora c'è uno sfondo scuro: nella fascia della home quasi niente di bianco.
+echo "--- ultima partita con una copertina trasparente"
+mkdir -p $R/Linux/Gioco; printf '#!/bin/sh\nexit 0\n' > $R/Linux/Gioco/launch.sh; chmod +x $R/Linux/Gioco/launch.sh
+printf '{ "title": "Gioco", "min_system": "0.9.58" }\n' > $R/Linux/Gioco/game.json
+python3 -c "
+from PIL import Image
+im = Image.new('RGBA', (400, 300), (0, 0, 0, 0))
+im.paste((220, 30, 30, 255), (150, 100, 250, 200))
+im.save('$R/Linux/Gioco/cover.png')"
+printf 'linux\tGioco\n' > $R/System/recent.txt
+# il tema Copertina (pacchetto dello Store) ha la home a vetrina, con la cornice bianca
+mkdir -p $R/Themes/copertina && cp package/themes/copertina/theme.json $R/Themes/copertina/
+printf '{ "language": "it", "setup_done": true, "theme": "copertina" }\n' > $R/System/settings.json
+./build/launcher --root $R --auto "wait:60,shot:/tmp/trasp.png,quit" > /tmp/l.log 2>&1
+v=$(python3 -c "
+from PIL import Image
+im = Image.open('/tmp/trasp.png').convert('RGB'); w, h = im.size
+px = [im.getpixel((x, y)) for x in range(w * 45 // 100, w * 98 // 100, 2) for y in range(h * 10 // 100, h * 62 // 100, 2)]
+red = sum(1 for r, g, b in px if r > 180 and g < 80 and b < 80)
+light = sum(1 for r, g, b in px if min(r, g, b) >= 225)
+print(red, light * 100 // len(px))")
+check "copertina disegnata (${v% *} pixel rossi) e poco bianco intorno (${v#* }% della fascia)" '[ "${v% *}" -gt 50 ] && [ "${v#* }" -lt 8 ]'
+rm -rf $R/Linux $R/System/recent.txt $R/Themes/copertina
+
 # 21 novembre: guida degli emulatori ("guide" nel loro JSON): SELECT in Piattaforme e, per gli
 # emulatori a sé (PSP, N64, Dreamcast), un riquadro al primo avvio con le cose da sapere
 echo "--- guida degli emulatori"

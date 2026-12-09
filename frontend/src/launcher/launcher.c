@@ -3706,6 +3706,9 @@ static void vt_draw(void) {
             int gx = xa + (UI.w - xa - mx - gw) / 2 + M(0.02f), gy = top + (ah - gh) / 2, b = M(0.008f) + 1;
             ui_shadow(gx, gy + M(0.01f), gw, gh, M(0.008f), M(0.03f), t->shadow);
             ui_rrect(gx - b, gy - b, gw + 2 * b, gh + 2 * b, M(0.01f), rgba(0xF2, 0xF2, 0xF2, 255));
+            /* sotto l'immagine uno sfondo scuro: una copertina trasparente (icone dei giochi Android,
+               cover.png dei giochi Linux) lasciava vedere il bianco della cornice (10 dicembre) */
+            ui_rrect(gx, gy, gw, gh, M(0.008f), rgba(14, 14, 18, 255));
             vt_art(s, gx, gy, gw, gh, M(0.008f));
         } else vt_art(s, xa + M(0.02f), top, aw, ah, 0);
         /* il nome in grande e sotto quanti giochi o di che gioco si tratta */
