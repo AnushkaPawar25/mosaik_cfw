@@ -103,6 +103,8 @@ static bool http_get(const char *url, buf_t *out, char *ctype, size_t cn) {
     curl_easy_setopt(c, CURLOPT_URL, url);
     curl_easy_setopt(c, CURLOPT_USERAGENT, UA);
     curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+    /* ArcadeDB risponde in gzip anche a chi non lo chiede (dall'11 dicembre 2026): curl decomprime */
+    curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L);
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, on_data);
@@ -128,6 +130,11 @@ static bool http_get(const char *url, buf_t *out, char *ctype, size_t cn) {
     if (ctype) snprintf(ctype, cn, "%s", ct ? ct : "");
     curl_easy_cleanup(c);
     if (rc != CURLE_OK || code != 200) {
+        /* 404 è la risposta normale per un'immagine che non c'è: si registrano solo gli altri */
+        if (code != 404 && !st.cancel) {
+            const char *q = strchr(url, '?');
+            ui_log("scraper: %.*s: %s, HTTP %ld", (int)(q ? q - url : (long)strlen(url)), url, curl_easy_strerror(rc), code);
+        }
         free(out->data);
         out->data = NULL;
         out->len = 0;
@@ -604,15 +611,17 @@ static int worker(void *arg) {
     st.total = ntodo;
     adb_t *adb = calloc((size_t)ntodo + 1, sizeof(adb_t));
 
-    /* 1. informazioni ArcadeDB (solo arcade), 20 giochi per richiesta */
+    /* 1. informazioni ArcadeDB (solo arcade), 20 giochi per richiesta. Dall'11 dicembre 2026
+       ArcadeDB risponde 400 a una richiesta con più giochi: allora uno per richiesta */
     st.phase = SCRAPE_INFO;
-    int *arc = malloc(sizeof(int) * (size_t)(ntodo + 1)), narc = 0;
+    int *arc = malloc(sizeof(int) * (size_t)(ntodo + 1)), narc = 0, per = 20;
+    bool adb_ok = false;
     for (int k = 0; k < ntodo; k++)
         if (!items[todo[k]].console) arc[narc++] = k;
-    for (int i = 0; i < narc && !st.cancel; i += 20) {
+    for (int i = 0; i < narc && !st.cancel; i += per) {
         char url[4096];
         snprintf(url, sizeof url, "%s%s", host(ADB_HOST), ADB_PATH);
-        for (int q = i; q < narc && q < i + 20; q++) {
+        for (int q = i; q < narc && q < i + per; q++) {
             size_t len = strlen(url);
             char *esc = curl_easy_escape(NULL, items[todo[arc[q]]].name, 0);
             snprintf(url + len, sizeof url - len, "%s%s", q > i ? "%3B" : "", esc ? esc : "");
@@ -620,20 +629,30 @@ static int worker(void *arg) {
         }
         buf_t b;
         if (!http_get(url, &b, NULL, 0)) {
-            if (i == 0) { st.phase = SCRAPE_FAILED; goto out; }   /* nessuna rete o servizio fuori uso */
+            if (last_code == 400 && per > 1 && narc - i > 1) {
+                ui_log("scraper: ArcadeDB non accetta più giochi per richiesta, uno alla volta");
+                per = 1;
+                i -= per;   /* stesso gruppo, un gioco alla volta */
+                continue;
+            }
+            if (!adb_ok) { st.phase = SCRAPE_FAILED; goto out; }   /* nessuna rete o servizio fuori uso */
             continue;
         }
+        adb_ok = true;
         jval *j = json_parse(b.data);
         jval *res = json_get(j, "result");
         for (jval *r = res && res->t == J_ARR ? res->child : NULL; r; r = r->next) {
             const char *name = json_str(r, "game_name", "");
             /* solo i giochi chiesti: il nome arriva dalla rete e finisce nel percorso di un file */
             bool asked = false;
-            for (int q = i; q < narc && q < i + 20 && !asked; q++) asked = !strcmp(items[todo[arc[q]]].name, name);
+            for (int q = i; q < narc && q < i + per && !asked; q++) asked = !strcmp(items[todo[arc[q]]].name, name);
             if (!asked) continue;
+            /* giocatori come numero o, dall'11 dicembre 2026, come testo ("2") */
+            int np = json_int(r, "players", 0);
+            if (np <= 0) np = atoi(json_str(r, "players", "0"));
             char players[8];
-            snprintf(players, sizeof players, "%d", json_int(r, "players", 0));
-            meta_set(name, json_str(r, "genre", ""), json_num(r, "players", 0) > 0 ? players : "");
+            snprintf(players, sizeof players, "%d", np);
+            meta_set(name, json_str(r, "genre", ""), np > 0 ? players : "");
             const char *hist = json_str(r, "history", NULL);
             if (hist && *hist) {
                 char hp[1200];
@@ -648,7 +667,7 @@ static int worker(void *arg) {
                     fclose(hf);
                 }
             }
-            for (int q = i; q < narc && q < i + 20; q++) {
+            for (int q = i; q < narc && q < i + per; q++) {
                 int k = arc[q];
                 if (!strcmp(items[todo[k]].name, name)) {
                     snprintf(adb[k].name, sizeof adb[k].name, "%s", name);

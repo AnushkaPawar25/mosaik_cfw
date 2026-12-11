@@ -2,7 +2,9 @@
 # Scraper delle console (frontend/src/launcher/scraper.c, audit R08) contro un server locale:
 #   docker run --rm --platform linux/arm64 -v "$PWD":/trimui:ro alpine:3.20 sh /trimui/m2/test-scraper.sh
 # CRC noto e sconosciuto, zip con una e con più ROM, file del database sostituito da una pagina
-# d'errore, rete che non risponde, errore di scrittura sulla scheda.
+# d'errore, rete che non risponde, errore di scrittura sulla scheda. Arcade con un ArcadeDB finto
+# che fa come quello vero dall'11 dicembre 2026: un gioco per richiesta (più giochi = 400),
+# risposta sempre in gzip, giocatori come testo.
 set -e
 apk add -q build-base sdl2-dev sdl2_image-dev curl-dev zlib-dev python3 >/dev/null
 W=/tmp/scraper; rm -rf $W; mkdir -p $W; cd $W
@@ -23,7 +25,7 @@ cat > src/launcher/t.c <<'C'
 void ui_log(const char *fmt, ...) { va_list a; va_start(a, fmt); vfprintf(stderr, fmt, a); va_end(a); fputc('\n', stderr); }
 emulator_t EMUS[MAX_EMUS];
 int NEMUS;
-static void emu(const char *id, const char *name, const char *thumbs, const char *ext) {
+static void emu(const char *id, const char *name, const char *thumbs, const char *ext, bool console) {
     emulator_t *e = &EMUS[NEMUS++];
     memset(e, 0, sizeof *e);
     snprintf(e->id, sizeof e->id, "%s", id);
@@ -33,14 +35,15 @@ static void emu(const char *id, const char *name, const char *thumbs, const char
     snprintf(e->exts[0], sizeof e->exts[0], ".%s", ext);
     snprintf(e->exts[1], sizeof e->exts[1], ".zip");
     e->nexts = 2;
-    e->console = true;
+    e->console = console;
 }
 /* argomenti: radice, poi "console|nome|percorso" per ogni gioco */
 int main(int argc, char **argv) {
     SDL_Init(SDL_INIT_TIMER);
     if (!scraper_installed(argv[1])) { printf("NOAPP\n"); return 0; }
-    emu("md", "Mega Drive", "Sega - Mega Drive - Genesis", "md");
-    emu("gb", "Game Boy", "Nintendo - Game Boy", "gb");
+    emu("md", "Mega Drive", "Sega - Mega Drive - Genesis", "md", true);
+    emu("gb", "Game Boy", "Nintendo - Game Boy", "gb", true);
+    emu("fbneo", "FinalBurn Neo", "", "zip", false);
     static game_t G[16];
     int n = 0;
     for (int i = 2; i < argc; i++, n++) {
@@ -111,6 +114,10 @@ for field, key, val in [('releaseyear', 'releaseyear', '1991'), ('genre', 'genre
     os.makedirs(c, exist_ok=True)
     open(f'{c}/Nintendo - Game Boy.dat', 'w').write(f'clrmamepro (\n\tname "Nintendo - Game Boy"\n)\n\ngame (\n\tcomment "Tetris (World)"\n\t{key} "{val}"\n\trom ( crc {zlib.crc32(gb):08X} )\n)\n')
 png(f'www/{md}/Named_Boxarts/Gioco A (Europe).png')
+os.makedirs('sd/Roms/FBNEO', exist_ok=True)
+for g in ('blktiger', 'aof'):
+    open(f'sd/Roms/FBNEO/{g}.zip', 'wb').write(b'PK\x05\x06' + b'\x00' * 18)
+    png(f'www/adb/{g}.png')
 png(f'www/{md}/Named_Snaps/Gioco A (Europe).png')
 P
 # copie vecchie: si scaricano di nuovo (più di 30 giorni)
@@ -119,7 +126,28 @@ cp "sd/Arcade/Dats/libretro/genre/Nintendo - Game Boy.dat" gb-genre.dat
 # errore di scrittura: al posto del file provvisorio c'è una cartella
 mkdir -p "sd/Arcade/Media/box/md/Gioco C.png.tmp"
 
-(cd www && exec python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) & SRV=$!
+# server di prova: i file di www e un ArcadeDB finto
+cat > $W/server.py <<'P'
+import gzip, http.server, json, sys, urllib.parse
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        u = urllib.parse.urlsplit(self.path)
+        if u.path != '/service_scraper.php': return super().do_GET()
+        name = urllib.parse.parse_qs(u.query).get('game_name', [''])[0]
+        if ';' in name:
+            self.send_response(400); self.end_headers(); return
+        res = [{'game_name': name, 'genre': 'Platform', 'players': '2', 'url_image_ingame': f'http://127.0.0.1:8765/adb/{name}.png',
+                'url_image_title': '', 'url_image_marquee': ''}] if name in ('blktiger', 'aof') else []
+        body = gzip.compress(json.dumps({'result': res}).encode())
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Encoding', 'gzip')   # anche senza Accept-Encoding, come il vero
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+http.server.ThreadingHTTPServer(('127.0.0.1', 8765), lambda *a: H(*a, directory=sys.argv[1])).serve_forever()
+P
+python3 -I $W/server.py $W/www >/dev/null 2>&1 & SRV=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do wget -q -O /dev/null http://127.0.0.1:8765/ 2>/dev/null && break; sleep 0.3; done
 R=$W/sd/Arcade
 mkdir -p $R/System $R/Logs
@@ -154,7 +182,14 @@ grep -q "^Tetris	Tetris (World)	" $R/Dats/gb.tsv && ok "… e i dati vengono dal
 [ "${out%% *}" = DONE ] && ok "primo giro completato" || ko "primo giro: $out"
 [ "${out#DONE 3 }" != "$out" ] && [ "${out##* }" -gt 0 ] && ok "avanzamento dal file di stato: 3 immagini, le non trovate contate" || ko "stato letto: $out"
 [ ! -e $R/System/.scraper-in.txt ] && ok "elenco dei giochi tolto a fine giro" || ko "elenco dei giochi rimasto"
-grep -q "scraper (app, patto 1): 2 emulatori, 5 giochi" $R/Logs/scraper.log && ok "log dell'app in Logs/scraper.log" || ko "log dell'app: $(cat $R/Logs/scraper.log 2>&1)"
+grep -q "scraper (app, patto 1): 3 emulatori, 5 giochi" $R/Logs/scraper.log && ok "log dell'app in Logs/scraper.log" || ko "log dell'app: $(cat $R/Logs/scraper.log 2>&1)"
+
+echo "--- arcade: ArcadeDB un gioco per richiesta, gzip, giocatori come testo"
+out=$(SOLO=fbneo ./t $R "fbneo|blktiger|$W/sd/Roms/FBNEO/blktiger.zip" "fbneo|aof|$W/sd/Roms/FBNEO/aof.zip" 2>$W/log-arc)
+[ "${out%% *}" = DONE ] && ok "arcade: giro completato" || ko "arcade: $out"
+grep -q "^blktiger	Platform	2$" $R/Dats/arcadedb.tsv && grep -q "^aof	Platform	2$" $R/Dats/arcadedb.tsv \
+    && ok "arcade: genere e giocatori di tutti e due i giochi" || ko "arcade meta: $(grep -v / $R/Dats/arcadedb.tsv)"
+[ -s $R/Media/snap/blktiger.png ] && [ -s $R/Media/snap/aof.png ] && ok "arcade: schermate scaricate" || ko "arcade: schermate mancanti"
 
 echo "--- Interrompi appena partito"
 out=$(CANCEL=1 ./t $R "md|Gioco B|$W/sd/Roms/MD/Gioco B.md" 2>$W/log-stop)
